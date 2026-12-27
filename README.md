@@ -12,14 +12,15 @@ There are three distinct funded project paths:
 
 A game specification is a small executable **data program**. The pure interpreter supports walls, goals, gems, pushable crates, switches, gated doors, traps, paired portals and up to three rooms. The composer picks combinations of win rules. The exact same interpreter runs the user-facing game and deterministic breadth-first solver. The solver and replay are bounded; invalid or unsolvable programs are rejected, and the release receipt reports the proof lengths. No arbitrary model JavaScript, shells, network, storage credentials or evaluation. Proof of reachability is not proof of fun. This is the safe initial coding runner, not a general-purpose code execution environment.
 
-## Run locally (Node 24+; no dependencies)
+## Run locally (Node 24+)
 
 ```sh
+npm ci
 npm test
 npm run dev
 ```
 
-Open http://127.0.0.1:5173. `FOUNDRY_DB=./foundry.sqlite npm run dev` persists the local studio across launches. Local mode is loopback-only and uses one synthetic patron; do not expose it to the internet. The default mode runs deterministic **fixtures**, clearly labeled in the UI, to exercise the whole lifecycle without provider cost. Opening the page starts no inference. No credentials or patron records are in this repository.
+Open http://127.0.0.1:5173. `FOUNDRY_DB=./foundry.sqlite npm run dev` persists the local studio across launches. Local fixture mode is loopback-only and uses one synthetic patron; do not expose it to the internet. The hosted Worker never trusts a user-id request header. The default mode runs deterministic **fixtures**, clearly labeled in the UI, to exercise the whole lifecycle without provider cost. Opening the page starts no inference. No credentials or patron records are in this repository.
 
 ## Enable actual models
 
@@ -31,11 +32,19 @@ Set these server-side environment variables using your secret manager. Use a ded
 
 The live provider path is OpenRouter's OpenAI-compatible API. A funded build allows three bounded requests (build, critic, next prompt + optional new game pitch), at most three funded live jobs per UTC day globally in the pilot. A failed or expired job releases same-day voting budget and opens a new unfunded retry proposal, not a paid retry. Queued funded jobs are resumed by the server on the next state request; the vote itself starts execution automatically. Unconfigured live mode fails closed. Tests use a mocked provider, never a paid network call. Put the independent monetary cap at the provider.
 
+## First-party passkeys
+
+Production accounts use discoverable WebAuthn passkeys verified by [SimpleWebAuthn](https://simplewebauthn.dev/). No ChatGPT account, username, password or email is required. The RP is pinned to a canonical HTTPS origin; credentials must attest user verification and sign a fresh one-use five-minute challenge. Foundry stores random patron IDs, public keys, counters, and hashed expiring session tokens; private keys and biometric verification stay on the device. The session cookie is host-only, Secure, HttpOnly and SameSite=Strict; logout revokes it. A signed-in patron can add up to five passkeys to the same account (backup key or device). Losing every passkey loses access; no email recovery is provided.
+
+Set `FOUNDRY_ORIGIN=https://foundry.cenetex.com` (or your own canonical HTTPS origin) and a server-only `FOUNDRY_INVITE_HASH` containing the base64url SHA-256 digest of a high-entropy one-time invitation. New accounts are closed by default. After one successful registration, that digest is consumed transactionally; issue a fresh invite to onboard another patron. The invite is not a sign-in credential. App-facing auth ignores forwarded ChatGPT identity headers. Existing releases and historical vote events remain intact; the new passkey namespace is separate from old preview IDs. Before removing an outer host login, verify the build rejects unauthenticated data and vote requests. Public gateway access should expose only the app's landing and challenge routes, not private studio data.
+
+For local passkey testing set `FOUNDRY_AUTH_MODE=passkey`, `FOUNDRY_ORIGIN=http://localhost:5173`, and a disposable `FOUNDRY_INVITE_HASH`; open **localhost**, not 127.0.0.1. Browsers treat localhost as a special development secure context; real deployment uses HTTPS. `auth-test.mjs` signs synthetic P-256 registration and authentication responses using WebCrypto, verifying the actual library, origin, RP, user verification, single-use invitation, replay denial, session revocation, backup passkey and shared balance. The same tests run against the bundled Worker. Hardware enrollment is performed by the patron, never scripted on their behalf.
+
 ## Deploy
 
-The Worker exports `fetch(request,env,ctx)` and expects a D1 `DB` binding. Apply the ordered `drizzle/` migrations. `npm run build && npm run validate` produces the Worker artifact. For ChatGPT Sites, configure a new private Site project ID in `.openai/hosting.json` using the example, and use the host's trusted authorization. The Worker trusts a gateway-supplied `oai-authenticated-user-id`; never expose it behind a proxy that permits clients to spoof this header. Other deployments must add their own verified identity boundary before enabling votes. No email addresses are stored. Keep a separate deployment policy and secrets; the project never self-modifies them.
+The bundled Worker exports `fetch(request,env,ctx)` and expects a D1 `DB` binding. Apply ordered `drizzle/` migrations. `npm run build && npm run validate` produces the Worker artifact. For ChatGPT Sites, configure a new Site project ID in `.openai/hosting.json` using the example, then use the host’s supported deployment workflow. Use the public transport only after the first-party auth boundary is verified; keep all studio state and votes server-side. Keep provider tokens and enrollment invite hashes in the runtime's secret manager. No account data in source.
 
-Before a public multi-patron launch: real verified identity and rate limits/Sybil controls; durable queue and worker recovery independent of HTTP traffic; monitoring and provider quotas; moderation of model dialogue; separate source-level sandbox/PR checks if broader code generation is enabled. No public access or real inference is implied by the fixture.
+Before broad public invitations: strengthen distributed rate controls, bot/Sybil controls (passkeys prove credential possession, not distinct people), durable job queue, moderation and provider spend monitoring. The source-level self-modification boundary remains separate. The local fixture does not constitute a public patronage launch.
 
 ## Prior art
 

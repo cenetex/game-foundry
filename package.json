@@ -4,8 +4,15 @@
   "type": "module",
   "scripts": {
     "build": "bash scripts/build.sh",
-    "validate": "node scripts/validate-artifact.mjs",
-    "test": "node test.mjs",
-    "dev": "node local/dev.mjs"
+    "validate": "node scripts/validate-artifact.mjs && node auth-test.mjs --bundled",
+    "test": "node test.mjs && node auth-test.mjs",
+    "dev": "npm run build && node local/dev.mjs"
+  },
+  "dependencies": {
+    "@simplewebauthn/browser": "14.2.0",
+    "@simplewebauthn/server": "14.2.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }
