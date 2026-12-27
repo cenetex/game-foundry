@@ -22,7 +22,17 @@ npm run dev
 
 Open http://127.0.0.1:5173. `FOUNDRY_DB=./foundry.sqlite npm run dev` persists the local studio across launches. Local fixture mode is loopback-only and uses one synthetic patron; do not expose it to the internet. The hosted Worker never trusts a user-id request header. The default mode runs deterministic **fixtures**, clearly labeled in the UI, to exercise the whole lifecycle without provider cost. Opening the page starts no inference. No credentials or patron records are in this repository.
 
-## Enable actual models
+## Patron-funded live models
+
+Hosted Foundry uses [OpenRouter OAuth PKCE](https://openrouter.ai/docs/guides/overview/auth/oauth). A signed-in patron chooses **Connect OpenRouter**; OpenRouter asks them to authorize a separate inference key on their account. Foundry exchanges the one-use code on the server with S256 PKCE and a randomly generated state bound to that patron. The callback scrubs its URL before making a same-origin request. No passwords or raw keys are sent to the browser. Credentials are AES-256-GCM encrypted using a server secret, distinct IVs and patron/connection-bound associated data.
+
+Set `FOUNDRY_MODE=patron`, `FOUNDRY_CREDENTIAL_KEY` to an independently generated base64url 32-byte secret (keep stable across deployments), and the canonical `FOUNDRY_ORIGIN`. No platform API key is needed. The consent screen defaults to $5 USD and 30 days; the server checks that the issued key has a non-recurring credit cap of at most $5 and credit remaining. Foundry expires its local connection after 30 days. OpenRouter's own expiration and spend enforcement apply; the patron can revoke or change the key there. Disconnect removes Foundry's stored connection and pending consent; requests already in flight can finish. Reconnection creates a new key, so remove old keys in OpenRouter's dashboard. Losing the encryption secret requires patrons to connect again; never log, commit or share it.
+
+Ordinary spark allocations are free and need no connected inference account. The final allocation explicitly sponsors the build using **only** that patron's connected key. The database atomically binds the closing vote to a particular connection generation, so another patron, a reconnect or an old queued fixture cannot silently pay. A sponsor may have one active funded live job, three model calls per job and three live jobs per UTC day across the pilot. OpenRouter routes among providers under input/output price ceilings ($1/$3 per million), with no paid retry, no tools, no data-collection providers, and bounded prompts/outputs. The key limit is provider-enforced, not a guarantee against already-running charges or separate BYOK billing. A failure restores same-day sparks, not spent OpenRouter credits. Connect and view alone do not invoke models.
+
+The independent pipeline uses three catalog model IDs (GPT-4.1 Mini, Gemini 2.5 Flash-Lite, Qwen3 235B). Models get frozen game context and the validation receipt, never a patron ID, API key or wallet state. Tests emulate the OAuth and model transport, including cross-account/replay denial, cap verification, encrypted storage, explicit sponsorship, duplicate votes and disconnect, with zero provider spend.
+
+## Optional self-hosted operator-funded mode
 
 Set these server-side environment variables using your secret manager. Use a dedicated OpenRouter key with an independent spend limit. Pick valid distinct model IDs for the three roles; the runtime never sends a patron's identity, vote ledger, or secret as model context.
 
