@@ -19,15 +19,15 @@ export async function finishCall(db,pid,stage,outcome,{body,httpStatus}={}){
 export async function expireReceipts(db){
  await db.batch([q(db,"UPDATE execution_calls SET outcome='unknown',finished_at=? WHERE outcome='started' AND proposal_id IN (SELECT id FROM proposals WHERE status='failed')",now()),q(db,"UPDATE execution_jobs SET outcome='expired',reason='interrupted',finished_at=? WHERE outcome='running' AND proposal_id IN (SELECT id FROM proposals WHERE status='failed')",now())]);
 }
-// Patron-specific view; neither the contributor identity nor provider credentials/IDs
-// leak to other patrons. Unknown cost is never represented as zero.
-export async function sponsorReceipts(db,patron){
- const jobs=await rows(db,`SELECT p.id AS proposal_id,p.title,p.status,p.started_at,j.phase,j.outcome,j.reason,j.finished_at
- FROM openrouter_sponsors s JOIN proposals p ON p.id=s.proposal_id
- LEFT JOIN execution_jobs j ON j.proposal_id=p.id LEFT JOIN metered_jobs m ON m.proposal_id=p.id
- WHERE s.patron=? AND (j.proposal_id IS NOT NULL OR m.proposal_id IS NOT NULL) ORDER BY p.started_at DESC LIMIT 20`,patron);
- const calls=await rows(db,`SELECT c.* FROM execution_calls c JOIN openrouter_sponsors s ON c.proposal_id=s.proposal_id
- WHERE s.patron=? AND c.proposal_id IN (SELECT p.id FROM openrouter_sponsors s2 JOIN proposals p ON p.id=s2.proposal_id LEFT JOIN execution_jobs j2 ON j2.proposal_id=p.id LEFT JOIN metered_jobs m ON m.proposal_id=p.id WHERE s2.patron=? AND (j2.proposal_id IS NOT NULL OR m.proposal_id IS NOT NULL) ORDER BY p.started_at DESC LIMIT 20)
- ORDER BY c.started_at,c.stage`,patron,patron);
+// Shared build history. Select only the fields every patron may see; provider
+// generation references and sponsor/account identifiers stay server-side.
+export async function communityReceipts(db){
+ const attempts=`SELECT p.id AS proposal_id,p.title,p.status,coalesce(j.started_at,p.started_at) AS started_at,j.phase,j.outcome,j.reason,j.finished_at
+ FROM proposals p LEFT JOIN execution_jobs j ON j.proposal_id=p.id
+ WHERE j.proposal_id IS NOT NULL OR EXISTS(SELECT 1 FROM metered_jobs m WHERE m.proposal_id=p.id)
+ ORDER BY coalesce(j.started_at,p.started_at) DESC,p.id DESC LIMIT 20`;
+ const jobs=await rows(db,attempts);
+ const calls=await rows(db,`SELECT c.proposal_id,c.stage,c.model,c.outcome,c.started_at,c.finished_at,c.http_status,c.prompt_tokens,c.completion_tokens,c.cost_usd
+ FROM execution_calls c JOIN (${attempts}) a ON a.proposal_id=c.proposal_id ORDER BY c.started_at,c.stage`);
  return jobs.map(j=>{const stages=calls.filter(c=>c.proposal_id===j.proposal_id).map(({proposal_id,...c})=>c);return {...j,stages,known_cost_usd:stages.reduce((sum,c)=>sum+(c.cost_usd??0),0),cost_complete:!!j.finished_at&&j.outcome!=='expired'&&stages.length>0&&stages.every(c=>c.cost_usd!==null&&c.outcome!=='started'&&c.outcome!=='unknown')};});
 }
