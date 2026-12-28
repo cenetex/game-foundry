@@ -12,7 +12,7 @@ globalThis.fetch=async(url,opts)=>{
   if(callbackGate)await callbackGate;return Response.json({key:keys[v.owner]});
  }
  if(url.endsWith('/key')){assert.ok(Object.values(keys).includes(opts.headers.Authorization.replace('Bearer ','')));return Response.json({data:{limit:providerLimit,limit_remaining:providerLimit,limit_reset:null}})}
- assert.ok(url.endsWith('/chat/completions'));calls.push({token:opts.headers.Authorization,payload:JSON.parse(opts.body)});return Response.json({choices:[{message:{content:JSON.stringify(answers.shift())}}]});
+ assert.ok(url.endsWith('/chat/completions'));calls.push({token:opts.headers.Authorization,payload:JSON.parse(opts.body)});return Response.json({id:'gen-test-'+calls.length,usage:{cost:0.000123,prompt_tokens:42,completion_tokens:10},choices:[{message:{content:JSON.stringify(answers.shift())}}]});
 };
 const req=(path,user,body,{origin='https://foundry.test'}={})=>worker.fetch(new Request('https://foundry.test'+path,{method:body===undefined?'GET':'POST',headers:{...(user?{'oai-authenticated-user-id':user}:{}),...(body!==undefined?{'content-type':'application/json',origin}:{})},body:body===undefined?undefined:JSON.stringify(body)}),env,{waitUntil:p=>jobs.push(p)});
 async function start(owner,code){const r=await req('/api/openrouter/start',owner,{});assert.equal(r.status,200);const u=new URL((await r.json()).url);assert.equal(u.origin,'https://openrouter.ai');assert.equal(u.pathname,'/auth');assert.equal(u.searchParams.get('callback_url'),'https://foundry.test/openrouter/callback');assert.equal(u.searchParams.get('limit'),'5');assert.equal(u.searchParams.get('expiration'),'30-days');assert.equal(u.searchParams.get('code_challenge_method'),'S256');const state=u.searchParams.get('state');requests.set(code,{owner,challenge:u.searchParams.get('code_challenge')});return {code,state};}
@@ -32,10 +32,10 @@ try{
  assert.equal((await vote('unconnected','v1','tide-2',4)).status,200);assert.equal(calls.length,0);
  assert.equal((await vote('unconnected','v2','tide-2',1,true)).status,409);
  assert.equal((await vote('a','v3','tide-2',1,false)).status,409);assert.equal(calls.length,0);
- answers=[{spec:{kind:'collect',palette:'#49e1c0',speed:3,target:10,pressure:4,duration:45},note:'New challenge'},{text:'Valid boundaries'},{title:'Next experiment',prompt:'Raise the target carefully.',text:'Try another iteration.'}];
+ answers=[{spec:{kind:'collect',palette:'#49e1c0',speed:3,target:10,pressure:4,duration:45},note:'New challenge'},{text:'Valid boundaries'},{nextPlan:{kind:'collect',palette:'#49e1c0',speed:3,target:12,pressure:4,duration:45},text:'Try another iteration.'}];
  assert.equal((await vote('b','v4','tide-2',1,true)).status,200);await Promise.all(jobs);
  assert.equal(calls.length,3);assert.ok(calls.every(x=>x.token==='Bearer '+keys.b));assert.equal(new Set(calls.map(x=>x.payload.model)).size,3);assert.ok(calls.every(x=>x.payload.provider.data_collection==='deny'&&x.payload.provider.max_price.request===0));assert.ok(calls.every(x=>!JSON.stringify(x.payload).includes(keys.b)));
- assert.equal((await state('a')).games.find(g=>g.id==='tide').releases[0].source,'live');
+ const vA=await state('a'),vB=await state('b');assert.equal(vA.games.find(g=>g.id==='tide').releases[0].source,'live');assert.equal(vA.executionReceipts.length,0);assert.equal(vB.executionReceipts.length,1);const receipt=vB.executionReceipts[0];assert.equal(receipt.stages.length,3);assert.ok(receipt.cost_complete);assert.ok(Math.abs(receipt.known_cost_usd-0.000369)<1e-9);assert.equal(receipt.stages[0].generation_id,'gen-test-1');assert.ok(!JSON.stringify(vA).includes('gen-test-1'));
  assert.equal((await vote('b','v4','tide-2',1,true)).status,200);await Promise.all(jobs);assert.equal(calls.length,3);
  // Disconnect never lets another patron, an obsolete key or a shared key pay.
  assert.equal((await req('/api/openrouter/disconnect','b',{})).status,200);assert.equal((await state('b')).openrouter.connected,false);assert.equal((await vote('b','v5','orbit-2',8,true)).status,409);
