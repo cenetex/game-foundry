@@ -15,9 +15,9 @@ async function open(env,token,context){const [iv,cipher]=token.split('.');return
 const flowAAD=(user,state)=>'foundry/openrouter/pkce/v1/'+user+'/'+state, keyAAD=(user,id)=>'foundry/openrouter/key/v1/'+user+'/'+id;
 const keyFormat=key=>typeof key==='string'&&/^sk-or-v1-[a-f0-9]{64}$/.test(key);
 export async function connectionStatus(db,user){await run(db,'DELETE FROM openrouter_connections WHERE user_id=? AND expires<=?',user,now());const row=await first(db,'SELECT credit_limit,expires FROM openrouter_connections WHERE user_id=? AND expires>?',user,now());return row?{connected:true,limit:row.credit_limit,expires:new Date(row.expires*1000).toISOString()}:{connected:false}}
-async function requestJSON(path,opts={}){const r=await fetch(BASE+path,{...opts,redirect:'error',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('OpenRouter request not accepted');return r.json()}
-async function checkKey(key,required=0){
- const data=(await requestJSON('/api/v1/key',{headers:{Authorization:'Bearer '+key}})).data;
+async function requestJSON(path,opts={},timeout=10000){const r=await fetch(BASE+path,{...opts,redirect:'error',signal:AbortSignal.timeout(timeout)});if(!r.ok)throw Error('OpenRouter request not accepted');return r.json()}
+async function checkKey(key,required=0,timeout=10000){
+ const data=(await requestJSON('/api/v1/key',{headers:{Authorization:'Bearer '+key}},timeout)).data;
  // A prefilled cap is editable on OpenRouter's consent screen. Require the issued key
  // to actually be capped, not recurring, and to have enough remaining credit.
  if(!data||typeof data.limit!=='number'||!(data.limit>0&&data.limit<=ACCOUNT_CAP)||data.limit_reset!=null||typeof data.limit_remaining!=='number'||data.limit_remaining<=required)throw Error('OpenRouter key limit is invalid or exhausted');
@@ -71,12 +71,12 @@ export async function handleOpenRouter(request,env,user){
  }
  return json({error:'Not found'},404);
 }
-export async function sponsorKey(db,env,pid,{check=false}={}){
+export async function sponsorKey(db,env,pid,{check=false,timeout=10000}={}){
  const row=await first(db,`SELECT c.* FROM openrouter_sponsors s JOIN openrouter_connections c ON c.user_id=s.patron AND c.connection_id=s.connection_id
    WHERE s.proposal_id=? AND c.expires>?`,pid,now());
  if(!row)throw Error('sponsor disconnected');
  const key=await open(env,row.encrypted_key,keyAAD(row.user_id,row.connection_id));if(!keyFormat(key))throw Error('invalid sponsor key');
- if(check)await checkKey(key,0.02);
+ if(check)await checkKey(key,0.02,timeout);
  return key;
 }
 export function callbackPage(){

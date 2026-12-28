@@ -4,8 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "bash scripts/build.sh",
-    "validate": "node scripts/validate-artifact.mjs && node auth-test.mjs --bundled && node openrouter-test.mjs --bundled",
-    "test": "node test.mjs && node auth-test.mjs && node openrouter-test.mjs",
+    "validate": "node scripts/validate-artifact.mjs && node auth-test.mjs --bundled && node openrouter-test.mjs --bundled && node scope-test.mjs --bundled",
+    "test": "node test.mjs && node auth-test.mjs && node openrouter-test.mjs && node scope-test.mjs",
     "dev": "npm run build && node local/dev.mjs"
   },
   "dependencies": {

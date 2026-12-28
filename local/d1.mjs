@@ -4,7 +4,7 @@ export class D1 {
   constructor(filename=':memory:') {
     this.db=new DatabaseSync(filename);
     this.db.exec('PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS schema_migrations(name TEXT PRIMARY KEY)');
-    for(const name of ['0000_foundry.sql','0001_game_programs.sql','0002_passkeys.sql','0003_patron_openrouter.sql']) {
+    for(const name of ['0000_foundry.sql','0001_game_programs.sql','0002_passkeys.sql','0003_patron_openrouter.sql','0004_execution_scope.sql']) {
       if(this.db.prepare('SELECT name FROM schema_migrations WHERE name=?').get(name))continue;
       this.db.exec('BEGIN IMMEDIATE');
       try {
