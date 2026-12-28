@@ -34,7 +34,17 @@ try{
  answers=[{spec:{kind:'platform',order:plan.order,accent:plan.accent},note:'Entered funded state.'},{text:'Confirmed.'}];globalThis.fetch=async()=>{calls++;if(!answers.length)throw Error('timeout');return Response.json({id:'gen-'+calls,usage:{cost:.002},choices:[{message:{content:JSON.stringify(answers.shift())}}]})};
  await req('/api/vote','c',{id:'three',proposal:retry.id,amount:retry.goal});await Promise.all(jobs);
  assert.equal(calls,7);assert.equal(db.db.prepare("SELECT outcome FROM execution_calls WHERE proposal_id=? AND stage='next'").get(retry.id).outcome,'unknown');
- assert.equal((await (await req('/api/state','c')).json()).games.find(x=>x.id==='foundry').releases[0].version,3);
+ const shared=await (await req('/api/state','c')).json();
+ assert.equal(shared.games.find(x=>x.id==='foundry').releases[0].version,3);
+ assert.deepEqual(shared.executionReceipts,(await (await req('/api/state','observer')).json()).executionReceipts);
+ assert.equal(shared.executionReceipts.length,3);assert.equal(shared.executionReceipts.find(j=>j.proposal_id===p.id).outcome,'failed');
+ const incomplete=shared.executionReceipts.find(j=>j.proposal_id===retry.id);assert.equal(incomplete.cost_complete,false);assert.equal(incomplete.stages.find(s=>s.stage==='next').outcome,'unknown');
+ assert.ok(shared.executionReceipts.every(j=>j.stages.every(s=>!Object.hasOwn(s,'generation_id'))));
+ // Old metered attempts remain visible without inventing usage or exposing sponsor IDs.
+ db.db.prepare('INSERT INTO metered_jobs(day,proposal_id) VALUES(?,?)').run('2026-12-26','tide-2');
+ const history=(await (await req('/api/state','observer')).json()).executionReceipts;
+ const historical=history.find(j=>j.proposal_id==='tide-2');assert.ok(historical);assert.equal(historical.stages.length,0);assert.equal(historical.cost_complete,false);
+
 }finally{globalThis.fetch=orig}
 // Migration regression: old source, prompts, vote rows and releases are preserved; invalid
 // open proposals are retired and get new independently funded IDs with structured plans.
