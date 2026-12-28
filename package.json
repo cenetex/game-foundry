@@ -5,7 +5,7 @@
   "scripts": {
     "build": "bash scripts/build.sh",
     "validate": "node scripts/validate-artifact.mjs && node auth-test.mjs --bundled && node openrouter-test.mjs --bundled && node scope-test.mjs --bundled",
-    "test": "node test.mjs && node auth-test.mjs && node openrouter-test.mjs && node scope-test.mjs",
+    "test": "node test.mjs && node auth-test.mjs && node openrouter-test.mjs && node scope-test.mjs && node client-test.mjs",
     "dev": "npm run build && node local/dev.mjs"
   },
   "dependencies": {
@@ -13,6 +13,7 @@
     "@simplewebauthn/server": "14.2.1"
   },
   "devDependencies": {
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "jsdom": "26.1.0"
   }
 }
