@@ -22,6 +22,10 @@ npm run dev
 
 Open http://127.0.0.1:5173. `FOUNDRY_DB=./foundry.sqlite npm run dev` persists the local studio across launches. Local fixture mode is loopback-only and uses one synthetic patron; do not expose it to the internet. The hosted Worker never trusts a user-id request header. The default mode runs deterministic **fixtures**, clearly labeled in the UI, to exercise the whole lifecycle without provider cost. Opening the page starts no inference. No credentials or patron records are in this repository.
 
+## Patron identities
+
+Signed-in patrons see the same human roster, with automatically generated stable, app-specific pseudonyms. The passkey account ID is high-entropy and the displayed name is a domain-separated hash; backups and re-logins retain the same name. No real names, emails, account IDs, credential IDs, creation times, individual wallets, sponsorship identity, or presence history appear in the roster. An anonymous visitor cannot access it.
+
 ## Patron-funded live models
 
 Hosted Foundry uses [OpenRouter OAuth PKCE](https://openrouter.ai/docs/guides/overview/auth/oauth). A signed-in patron chooses **Connect OpenRouter**; OpenRouter asks them to authorize a separate inference key on their account. Foundry exchanges the one-use code on the server with S256 PKCE and a randomly generated state bound to that patron. The callback scrubs its URL before making a same-origin request. No passwords or raw keys are sent to the browser. Credentials are AES-256-GCM encrypted using a server secret, distinct IVs and patron/connection-bound associated data.

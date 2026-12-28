@@ -25,4 +25,21 @@ const login=await (await request('/auth/login/options',{body:{}})).json();const 
 // Second signed assertion with old authenticator counter is rejected.
 const replay=await (await request('/auth/login/options',{body:{}})).json();assert.equal((await request('/auth/login/verify',{body:{challengeId:replay.challengeId,response:await assertion(c2,replay.options,{counter:1})}})).status,400);
 const expired=await (await request('/auth/login/options',{body:{}})).json();db.db.prepare('UPDATE passkey_challenges SET expires=0 WHERE id=?').run(expired.challengeId);assert.equal((await request('/auth/login/verify',{body:{challengeId:expired.challengeId,response:await assertion(c,expired.options)}})).status,400);
-assert.equal(db.db.prepare('SELECT count(*) AS n FROM passkey_users').get().n,1);assert.equal(db.db.prepare('SELECT count(*) AS n FROM passkey_credentials').get().n,2);console.log('PASS: real P-256 WebAuthn registration/assertion, UV and origin checks, one-use invitation/challenge, header spoof rejected, session logout, backup passkey shares balance, old counter and expired challenge denied.');
+assert.equal(db.db.prepare('SELECT count(*) AS n FROM passkey_users').get().n,1);assert.equal(db.db.prepare('SELECT count(*) AS n FROM passkey_credentials').get().n,2);
+// Second human joins using a fresh invite. Both see the same generated roster.
+// Re-login with a backup passkey keeps the alias; account and credential IDs remain private.
+assert.equal(initial.community.patrons.length,1);assert.equal(initial.community.self,initial.community.patrons[0]);
+const prior=await (await request('/api/state',{cookie:cookie2})).json();assert.equal(prior.community.self,initial.community.self);
+const invite2='test-only-second-invite-BBBBBBBBBBBBBBBB';env.FOUNDRY_INVITE_HASH=await hash(invite2);
+const secondOpts=await (await request('/auth/register/options',{body:{invite:invite2}})).json();
+const second=await makeCredential(secondOpts.options);
+const secondReg=await request('/auth/register/verify',{body:{challengeId:secondOpts.challengeId,response:second.response}});assert.equal(secondReg.status,200);
+const secondCookie=secondReg.headers.get('set-cookie').split(';')[0];
+const one=await (await request('/api/state',{cookie:cookie2})).json(),two=await (await request('/api/state',{cookie:secondCookie})).json();
+assert.equal(one.community.patrons.length,2);assert.deepEqual(one.community.patrons,two.community.patrons);
+assert.equal(one.community.self,initial.community.self);assert.notEqual(one.community.self,two.community.self);
+for(const secret of [c.user,c.id,c2.id,second.user,second.id]){assert.ok(!JSON.stringify(one.community).includes(secret));assert.ok(!JSON.stringify(two.community).includes(secret));}
+assert.equal(one.remaining,8);assert.equal(two.remaining,10);
+const studio=await (await request('/',{cookie:secondCookie})).text();assert.match(studio,/id="patrons"/);assert.match(studio,/generated pseudonym/);
+assert.equal((await request('/api/state')).status,401);
+console.log('PASS: real P-256 WebAuthn registration/assertion, UV and origin checks, one-use invitation/challenge, header spoof rejected, session logout, backup passkey shares balance, old counter and expired challenge denied.');
