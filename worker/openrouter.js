@@ -14,9 +14,9 @@ async function seal(env,value,context){const iv=crypto.getRandomValues(new Uint8
 async function open(env,token,context){const [iv,cipher]=token.split('.');return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(iv),additionalData:encoder.encode(context)},await encryptionKey(env),unb64(cipher)))}
 const flowAAD=(user,state)=>'foundry/openrouter/pkce/v1/'+user+'/'+state, keyAAD=(user,id)=>'foundry/openrouter/key/v1/'+user+'/'+id;
 const keyFormat=key=>typeof key==='string'&&/^sk-or-v1-[a-f0-9]{64}$/.test(key);
-export async function connectionStatus(db,user){await run(db,'DELETE FROM openrouter_connections WHERE user_id=? AND expires<=?',user,now());const row=await first(db,'SELECT credit_limit,expires FROM openrouter_connections WHERE user_id=? AND expires>?',user,now());return row?{connected:true,limit:row.credit_limit,expires:new Date(row.expires*1000).toISOString()}:{connected:false}}
+export async function connectionStatus(db,user){await run(db,'DELETE FROM openrouter_connections WHERE user_id=? AND expires<=?',user,now());const row=await first(db,'SELECT credit_limit,expires,auto,EXISTS(SELECT 1 FROM funding_holds WHERE holder=connection_id AND until>?) AS held FROM openrouter_connections WHERE user_id=? AND expires>?',now(),user,now());return row?{connected:true,auto:!!row.auto,held:!!row.held,limit:row.credit_limit,expires:new Date(row.expires*1000).toISOString()}:{connected:false}}
 async function requestJSON(path,opts={},timeout=10000){const r=await fetch(BASE+path,{...opts,redirect:'error',signal:AbortSignal.timeout(timeout)});if(!r.ok)throw Error('OpenRouter request not accepted');return r.json()}
-async function checkKey(key,required=0,timeout=10000){
+export async function checkKey(key,required=0,timeout=10000){
  const data=(await requestJSON('/api/v1/key',{headers:{Authorization:'Bearer '+key}},timeout)).data;
  // A prefilled cap is editable on OpenRouter's consent screen. Require the issued key
  // to actually be capped, not recurring, and to have enough remaining credit.
@@ -43,7 +43,7 @@ async function finish(db,env,user,body){
   // If the patron disconnected or started over during exchange, do not restore the connection.
   const result=await db.batch([q(db,`INSERT INTO openrouter_connections(user_id,connection_id,encrypted_key,credit_limit,expires,created)
     SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM openrouter_flows WHERE user_id=? AND state=? AND claimed=1 AND expires>?)
-    ON CONFLICT(user_id) DO UPDATE SET connection_id=excluded.connection_id,encrypted_key=excluded.encrypted_key,credit_limit=excluded.credit_limit,expires=excluded.expires,created=excluded.created`,user,id,encrypted,limit,now()+TTL,created,user,body.state,now()),q(db,'DELETE FROM openrouter_flows WHERE user_id=? AND state=?',user,body.state)]);
+    ON CONFLICT(user_id) DO UPDATE SET connection_id=excluded.connection_id,encrypted_key=excluded.encrypted_key,credit_limit=excluded.credit_limit,expires=excluded.expires,created=excluded.created,auto=0,last_used=NULL`,user,id,encrypted,limit,now()+TTL,created,user,body.state,now()),q(db,'DELETE FROM openrouter_flows WHERE user_id=? AND state=?',user,body.state)]);
   if(!result[0].meta.changes)return json({error:'Authorization was cancelled. Revoke the unused key in OpenRouter settings.'},409);
   return json({ok:true});
  }catch{
@@ -65,19 +65,33 @@ export async function handleOpenRouter(request,env,user){
  let body;try{body=JSON.parse(buf)}catch{return json({error:'Invalid JSON'},400)}
  if(path==='/api/openrouter/start')return start(env.DB,env,user);
  if(path==='/api/openrouter/finish')return finish(env.DB,env,user,body);
+ // Automatic use is a standing choice for this one key. A new key starts at "ask me first".
+ if(path==='/api/openrouter/auto'){
+  if(typeof body?.auto!=='boolean')return json({error:'Choose how your key is used.'},400);
+  const r=await run(env.DB,'UPDATE openrouter_connections SET auto=? WHERE user_id=? AND expires>?',body.auto?1:0,user,now());
+  return r.meta.changes?json({ok:true}):json({error:'Connect OpenRouter first.'},409);
+ }
  if(path==='/api/openrouter/disconnect'){
   await env.DB.batch([q(env.DB,'DELETE FROM openrouter_flows WHERE user_id=?',user),q(env.DB,'DELETE FROM openrouter_connections WHERE user_id=?',user)]);
   return json({ok:true});
  }
  return json({error:'Not found'},404);
 }
-export async function sponsorKey(db,env,pid,{check=false,timeout=10000}={}){
- const row=await first(db,`SELECT c.* FROM openrouter_sponsors s JOIN openrouter_connections c ON c.user_id=s.patron AND c.connection_id=s.connection_id
-   WHERE s.proposal_id=? AND c.expires>?`,pid,now());
- if(!row)throw Error('sponsor disconnected');
- const key=await open(env,row.encrypted_key,keyAAD(row.user_id,row.connection_id));if(!keyFormat(key))throw Error('invalid sponsor key');
- if(check)await checkKey(key,0.02,timeout);
+async function unlock(env,row){const key=await open(env,row.encrypted_key,keyAAD(row.user_id,row.connection_id));if(!keyFormat(key))throw Error('invalid sponsor key');return key}
+export async function connectionKey(db,env,user){const row=await first(db,'SELECT * FROM openrouter_connections WHERE user_id=? AND expires>?',user,now());return row?unlock(env,row):null}
+// A donated key pays only while its owner still allows automatic use when the build begins.
+export async function sponsorKey(db,env,pid,{check=false,required=0,timeout=10000}={}){
+ const row=await first(db,`SELECT c.*,f.source FROM build_funding f JOIN openrouter_connections c ON c.user_id=f.patron AND c.connection_id=f.connection_id
+   WHERE f.proposal_id=? AND c.expires>?`,pid,now());
+ if(!row||check&&row.source==='donated'&&!row.auto)throw Error('sponsor disconnected');
+ const key=await unlock(env,row);
+ if(check)await checkKey(key,required,timeout);
  return key;
+}
+// The studio's own key may have any limit; it only has to work and cover one build.
+export async function checkServerKey(key,required,timeout){
+ const data=(await requestJSON('/api/v1/key',{headers:{Authorization:'Bearer '+key}},timeout)).data;
+ if(!data||data.limit_remaining!=null&&!(data.limit_remaining>required))throw Error('Studio key is exhausted');
 }
 export function callbackPage(){
  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect OpenRouter · Foundry</title></head><body style="font:16px system-ui;background:#10131a;color:#f0f1f6;padding:30px"><h1>Connecting OpenRouter</h1><p id="status" role="status">Checking your one-time authorization…</p><p><a href="/" style="color:#a4cafe">Return to Foundry</a> · <a href="https://openrouter.ai/settings/keys" rel="noreferrer" style="color:#a4cafe">Manage OpenRouter keys</a></p><script>('+callbackClient.toString()+')()</script></body></html>';
@@ -90,6 +104,7 @@ async function callbackClient(){
  try{
   const r=await fetch('/api/openrouter/finish',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code,state})});
   const b=await r.json();if(!r.ok)throw Error(b.error||'Connection failed.');
-  location.replace('/');
+  const back=sessionStorage.getItem('foundry-return');sessionStorage.removeItem('foundry-return');
+  location.replace('/'+(back?.startsWith('#/')?back:''));
  }catch(e){status(e.message+' If needed, sign in and start the connection again.')}
 }

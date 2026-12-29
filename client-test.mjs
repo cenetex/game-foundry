@@ -69,7 +69,7 @@ const solve=(page,board)=>{for(const d of vm.prove(board).moves)page.$('[data-di
  assert.equal(page.$('#amount').value,'2','limited to what still fits');
  await page.go('#/game/'+other.id);assert.equal(page.$('#amount').value,'1','another proposal starts at one');
  page.$('#fund').click();await settle();
- assert.match(page.$('#notice').textContent,/1 spark allocated/);assert.equal(page.$('#amount').value,'1');
+ assert.match(page.$('#notice').textContent,/1 spark given/);assert.equal(page.$('#amount').value,'1');
  page.close();
 }
 
@@ -98,14 +98,47 @@ const solve=(page,board)=>{for(const d of vm.prove(board).moves)page.$('[data-di
  direct.close();
 }
 
-// Without OpenRouter a patron cannot give the last spark. The game page says why and opens the account sheet.
+// A fully backed build waits for a sponsor. The page explains why, and offers to connect or pay.
 {
- const page=await open('#/game/tide',d=>({...d,mode:'patron',openrouter:null})),p=openProposal(await page.game('tide'));
- assert.equal(page.$('#amount').options.length,p.goal-p.funded-1,'the last spark is held back');
- await page.vote(p.id,p.goal-p.funded-1);await page.tick();
- assert.equal(page.$('#fund').disabled,true);
- page.$('[data-account]').click();
- assert.equal(page.$('#account-sheet').open,true);assert.equal(page.$('#router-panel').hidden,false);
+ let connected=false,buildsLeft=3;const posts=[];
+ const page=await open('#/game/tide',d=>({...d,mode:'patron',openrouter:connected?{connected:true,limit:5,expires:'2027-01-01',auto:false}:{connected:false},funding:{nightly:.5,left:.05,serverReady:false,donors:0,buildsLeft,dailyBuilds:3},
+  games:d.games.map(g=>g.id==='tide'?{...g,proposals:g.proposals.map(p=>({...p,funded:p.goal}))}:g)}));
+ assert.match(page.$('#funding').textContent,/Fully backed.*studio credit is used up.*needs someone to pay/);
+ assert.equal(page.$('#fund'),null,'no more sparks can be given');
+ page.$('#phone-bar [data-sponsor]').click();assert.equal(page.$('#sponsor-sheet').open,true);
+ assert.equal(page.$('#sponsor-go').textContent,'Connect OpenRouter');
+ connected=true;await page.tick();const real=page.window.fetch;
+ page.window.fetch=async(path,init)=>{if(path==='/api/state')return real(path,init);posts.push([path,JSON.parse(init.body)]);return Response.json({error:'Key refused.'},{status:409})};
+ page.$('#funding [data-sponsor]').click();assert.equal(page.$('#sponsor-go').textContent,'Pay for this build');assert.equal(posts.length,0,'opening the sheet pays nothing');
+ page.$('#sponsor-go').click();await settle();
+ assert.deepEqual(posts,[['/api/sponsor',{proposal:'tide-2'}]]);assert.match(page.$('#sponsor-status').textContent,/Key refused/);assert.equal(page.$('#sponsor-go').disabled,false);
+ // Automatic use needs a clear yes. Saying no leaves "ask me first" chosen.
+ page.window.confirm=()=>false;page.$('[value=auto]').click();await settle();
+ assert.equal(posts.length,1);assert.equal(page.$('[value=ask]').checked,true);
+ page.window.confirm=()=>true;page.$('[value=auto]').click();await settle();assert.deepEqual(posts[1],['/api/openrouter/auto',{auto:true}]);
+ buildsLeft=0;await page.tick();assert.match(page.$('#funding').textContent,/used its 3 builds for today/);assert.equal(page.$('[data-sponsor]'),null);
+ page.close();
+}
+
+// A build shows its steps, then the finished version is announced to the people who backed it.
+{
+ let building=true;
+ const page=await open('#/game/tide',d=>building?{...d,executionReceipts:[{proposal_id:'tide-2',title:'x',phase:'critique',outcome:'running',stages:[]}],games:d.games.map(g=>g.id==='tide'?{...g,releases:g.releases.slice(-1),proposals:g.proposals.filter(p=>p.id==='tide-2').map(p=>({...p,status:'running'}))}:g)}:d);
+ assert.equal(page.$('#funding .steps .now').textContent,'NowGet a review from another model');assert.equal(page.window.document.querySelectorAll('.steps .done').length,2);
+ await page.vote('tide-2',2,'me');await page.vote('tide-2',3);
+ building=false;await page.tick();
+ assert.match(page.$('#ready').textContent,/Version 2 is ready, and you helped build it/);
+ page.$('#ready-play').click();assert.equal(page.$('#overlay').style.display,'none','it starts version 2');assert.equal(page.$('#ready').textContent,'');
+ assert.match(page.$('#stage .eyebrow').textContent,/RELEASE 2/);
+ page.close();
+}
+
+// One tap on a phone gives one spark, and the button works again after an error.
+{
+ const page=await open('#/game/tide');let fail=true;const real=page.window.fetch;
+ page.window.fetch=async(path,init)=>path==='/api/vote'&&fail?Response.json({error:'Try again.'},{status:500}):real(path,init);
+ page.$('#phone-fund').click();await settle();assert.match(page.$('#notice').textContent,/Try again/);assert.equal(page.$('#phone-fund').disabled,false);
+ fail=false;page.$('#phone-fund').click();await settle();assert.match(page.$('#phone-bar').textContent,/1 of 5/);
  page.close();
 }
 console.log('Client tests passed.');

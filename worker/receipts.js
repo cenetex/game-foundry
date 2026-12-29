@@ -22,8 +22,8 @@ export async function expireReceipts(db){
 // Shared build history. Select only the fields every patron may see; provider
 // generation references and sponsor/account identifiers stay server-side.
 export async function communityReceipts(db){
- const attempts=`SELECT p.id AS proposal_id,p.title,p.status,coalesce(j.started_at,p.started_at) AS started_at,j.phase,j.outcome,j.reason,j.finished_at
- FROM proposals p LEFT JOIN execution_jobs j ON j.proposal_id=p.id
+ const attempts=`SELECT p.id AS proposal_id,p.title,p.status,coalesce(j.started_at,p.started_at) AS started_at,j.phase,j.outcome,j.reason,j.finished_at,f.source AS funded_by
+ FROM proposals p LEFT JOIN execution_jobs j ON j.proposal_id=p.id LEFT JOIN build_funding f ON f.proposal_id=p.id
  WHERE j.proposal_id IS NOT NULL OR EXISTS(SELECT 1 FROM metered_jobs m WHERE m.proposal_id=p.id)
  ORDER BY coalesce(j.started_at,p.started_at) DESC,p.id DESC LIMIT 20`;
  const jobs=await rows(db,attempts);
