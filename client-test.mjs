@@ -7,26 +7,28 @@ import worker,{createGridVM} from './worker/index.js';
 const origin='https://foundry.test',vm=createGridVM();
 const settle=async()=>{for(let i=0;i<20;i++)await new Promise(r=>setTimeout(r,1))};
 
-async function open(hash='',change=x=>x){
+async function open(hash='',change=x=>x,visitor=false){
  const env={DB:new D1(),FOUNDRY_LOCAL_FIXTURE:true},jobs=[];
- const call=(path,patron,init={})=>worker.fetch(new Request(origin+path,{...init,headers:{...init.headers,origin,'oai-authenticated-user-id':patron}}),env,{waitUntil:p=>jobs.push(p)});
- const html=await (await call('/','me')).text();
- let poll;
+ const call=(path,patron,init={})=>worker.fetch(new Request(origin+path,{...init,headers:{...init.headers,origin,...(patron?{'oai-authenticated-user-id':patron}:{})}}),env,{waitUntil:p=>jobs.push(p)});
+ let me='me';if(visitor){await call('/api/state','me');me=null}
+ const html=await (await call('/',me)).text();
+ let poll;const asked=[];
  const dom=new JSDOM(html,{url:origin+'/'+hash,runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){
   w.HTMLCanvasElement.prototype.getContext=()=>new Proxy({},{get:()=>()=>{},set:()=>true});
   w.scrollTo=()=>{};
-  w.fetch=async(path,init)=>{const r=await call(path,'me',init);return path==='/api/state'?Response.json(change(await r.json())):r};
+  w.fetch=async(path,init)=>{asked.push(path);const r=await call(path,me,init);return r.ok&&['/api/state','/api/arcade'].includes(path)?Response.json(change(await r.json())):r};
   w.HTMLDialogElement.prototype.showModal=function(){this.open=true};
-  w.setInterval=fn=>{poll=fn;return 1};
+  w.setInterval=fn=>{poll=fn;return 1};w.clearInterval=()=>{poll=null};
  }});
  await settle();
  const $=s=>dom.window.document.querySelector(s);
  const read=async()=>(await call('/api/state','me')).json();
  const vote=async(proposal,amount,patron='other')=>{const r=await call('/api/vote',patron,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:crypto.randomUUID(),proposal,amount})});assert.equal(r.status,200);await Promise.all(jobs.splice(0))};
- const tick=async()=>{poll();await settle()};
+ const tick=async()=>{poll?.();await settle()};
+ const signOut=()=>{me=null};
  const game=async id=>(await read()).games.find(g=>g.id===id);
  const go=async hash=>{dom.window.location.hash=hash;await settle()};
- return {$,go,window:dom.window,read,vote,tick,game,close:()=>dom.window.close()};
+ return {$,go,asked,signOut,window:dom.window,read,vote,tick,game,close:()=>dom.window.close()};
 }
 const openProposal=g=>g.proposals.find(p=>p.status==='open');
 const solve=(page,board)=>{for(const d of vm.prove(board).moves)page.$('[data-dir="'+d+'"]').click()};
@@ -139,6 +141,33 @@ const solve=(page,board)=>{for(const d of vm.prove(board).moves)page.$('[data-di
  page.window.fetch=async(path,init)=>path==='/api/vote'&&fail?Response.json({error:'Try again.'},{status:500}):real(path,init);
  page.$('#phone-fund').click();await settle();assert.match(page.$('#notice').textContent,/Try again/);assert.equal(page.$('#phone-fund').disabled,false);
  fail=false;page.$('#phone-fund').click();await settle();assert.match(page.$('#phone-bar').textContent,/1 of 5/);
+ page.close();
+}
+// A visitor can open and play a game, but sees no wallet, Workshop or controls that would fail.
+{
+ const page=await open('#/game/tide',x=>x,true),off=s=>!!page.$(s).closest('[hidden]');
+ assert.match(page.$('#stage h1').textContent,/\S/,'a shared link opens its game');
+ page.$('#play').click();assert.equal(page.$('#overlay').style.display,'none');
+ for(const s of ['#account','[data-nav="workshop"]','#messages'])assert.ok(off(s),s);
+ for(const s of ['#fund','#amount','#phone-fund','[data-sponsor]'])assert.equal(page.$(s),null,s);
+ assert.equal(page.$('#funding a.button').getAttribute('href'),'/sign-in#/game/tide');assert.equal(page.$('header [data-signin]').getAttribute('href'),'/sign-in#/game/tide');assert.ok(!off('header [data-signin]'));
+ await page.tick();assert.deepEqual(page.asked,['/api/state','/api/arcade'],'visitors do not poll');
+ await page.go('');assert.ok(page.$('#games').children.length>0);assert.ok(page.$('#ideas').children.length>0);
+ await page.go('#/game/foundry');assert.match(page.$('#stage').textContent,/Foundry is a product/);
+ await page.go('#/workshop');assert.ok(off('#view-workshop'));assert.match(page.$('#alert').textContent,/Sign in to see the Workshop/);assert.equal(page.$('header [data-signin]').getAttribute('href'),'/sign-in#/workshop');
+ await page.go('#/');assert.ok(off('#alert'));
+ page.close();
+}
+{
+ // A visitor sees where a build stands without promises about steps they cannot follow.
+ let status='open';const p=g=>({...g.proposals[0],status,funded:g.proposals[0].goal});
+ for(const [now,words] of [['open',/Fully backed.*waiting to be built/],['running',/The models are building this now/]]){status=now;const page=await open('#/game/tide',d=>({...d,games:d.games.map(g=>g.id==='tide'?{...g,proposals:[p(g)]}:g)}),true);assert.match(page.$('#funding').textContent,words);assert.equal(page.$('.steps'),null);assert.equal(page.$('#funding a.button').textContent,'Sign in');page.close()}
+}
+// A patron is never shown the visitor page. If their session ends mid-game, the game stays and the page says so.
+{
+ const page=await open('#/game/tide');assert.deepEqual(page.asked,['/api/state']);assert.ok(page.$('header [data-signin]').hidden);assert.equal(page.$('#account').hidden,false);assert.equal(page.$('[data-nav="workshop"]').hidden,false);
+ page.$('#play').click();page.signOut();await page.tick();
+ assert.match(page.$('#alert').textContent,/signed out/);assert.equal(page.$('#overlay').style.display,'none');assert.ok(!page.asked.includes('/api/arcade'));
  page.close();
 }
 console.log('Client tests passed.');
