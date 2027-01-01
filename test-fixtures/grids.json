@@ -1,0 +1,249 @@
+[
+  {
+    "spec": {
+      "kind": "grid",
+      "palette": "#edc775",
+      "instructions": "Gather every lantern, reach the brass switch, and leave through the glowing exit.",
+      "goals": [
+        "exit",
+        "collect",
+        "switch"
+      ],
+      "levels": [
+        {
+          "name": "The shutter",
+          "map": [
+            "########",
+            "#@.*s..#",
+            "#.###dX#",
+            "#......#",
+            "########"
+          ]
+        },
+        {
+          "name": "The quiet wing",
+          "map": [
+            "########",
+            "#@..!..#",
+            "#.*#s..#",
+            "#..#dX.#",
+            "#......#",
+            "########"
+          ]
+        }
+      ]
+    },
+    "validator": "arcade-vm/1",
+    "routes": [
+      {
+        "moves": [
+          "right",
+          "right",
+          "right",
+          "right",
+          "down",
+          "right"
+        ],
+        "checkpoints": [
+          {"at":9,"boxes":[],"gems":[11],"lit":[],"dead":false,"steps":0},
+          {"at":10,"boxes":[],"gems":[11],"lit":[],"dead":false,"steps":1},
+          {"at":11,"boxes":[],"gems":[],"lit":[],"dead":false,"steps":2},
+          {"at":12,"boxes":[],"gems":[],"lit":[12],"dead":false,"steps":3},
+          {"at":13,"boxes":[],"gems":[],"lit":[12],"dead":false,"steps":4},
+          {"at":21,"boxes":[],"gems":[],"lit":[12],"dead":false,"steps":5},
+          {"at":22,"boxes":[],"gems":[],"lit":[12],"dead":false,"steps":6}
+        ]
+      },
+      {
+        "moves": [
+          "down",
+          "right",
+          "down",
+          "down",
+          "right",
+          "right",
+          "right",
+          "up",
+          "up",
+          "left",
+          "down",
+          "right"
+        ],
+        "checkpoints": [
+          {"at":9,"boxes":[],"gems":[18],"lit":[],"dead":false,"steps":0},
+          {"at":17,"boxes":[],"gems":[18],"lit":[],"dead":false,"steps":1},
+          {"at":18,"boxes":[],"gems":[],"lit":[],"dead":false,"steps":2},
+          {"at":26,"boxes":[],"gems":[],"lit":[],"dead":false,"steps":3},
+          {"at":34,"boxes":[],"gems":[],"lit":[],"dead":false,"steps":4},
+          {"at":35,"boxes":[],"gems":[],"lit":[],"dead":false,"steps":5},
+          {"at":36,"boxes":[],"gems":[],"lit":[],"dead":false,"steps":6},
+          {"at":37,"boxes":[],"gems":[],"lit":[],"dead":false,"steps":7},
+          {"at":29,"boxes":[],"gems":[],"lit":[],"dead":false,"steps":8},
+          {"at":21,"boxes":[],"gems":[],"lit":[],"dead":false,"steps":9},
+          {"at":20,"boxes":[],"gems":[],"lit":[20],"dead":false,"steps":10},
+          {"at":28,"boxes":[],"gems":[],"lit":[20],"dead":false,"steps":11},
+          {"at":29,"boxes":[],"gems":[],"lit":[20],"dead":false,"steps":12}
+        ]
+      }
+    ]
+  },
+  {
+    "spec": {
+      "kind": "grid",
+      "palette": "#8ce0fa",
+      "instructions": "Push each cargo crate onto a circular berth, then reach the exit.",
+      "goals": [
+        "crates",
+        "exit"
+      ],
+      "levels": [
+        {
+          "name": "Dock one",
+          "map": [
+            "#######",
+            "#@....#",
+            "#.+oX.#",
+            "#.....#",
+            "#######"
+          ]
+        },
+        {
+          "name": "Double berth",
+          "map": [
+            "########",
+            "#@.....#",
+            "#.+o...#",
+            "#.+o.X.#",
+            "#......#",
+            "########"
+          ]
+        }
+      ]
+    },
+    "validator": "arcade-vm/1",
+    "routes": [
+      {
+        "moves": [
+          "down",
+          "right",
+          "up",
+          "right",
+          "right",
+          "down"
+        ],
+        "checkpoints": [
+          {"at":8,"boxes":[16],"gems":[],"lit":[],"dead":false,"steps":0},
+          {"at":15,"boxes":[16],"gems":[],"lit":[],"dead":false,"steps":1},
+          {"at":16,"boxes":[17],"gems":[],"lit":[],"dead":false,"steps":2},
+          {"at":9,"boxes":[17],"gems":[],"lit":[],"dead":false,"steps":3},
+          {"at":10,"boxes":[17],"gems":[],"lit":[],"dead":false,"steps":4},
+          {"at":11,"boxes":[17],"gems":[],"lit":[],"dead":false,"steps":5},
+          {"at":18,"boxes":[17],"gems":[],"lit":[],"dead":false,"steps":6}
+        ]
+      },
+      {
+        "moves": [
+          "down",
+          "right",
+          "left",
+          "down",
+          "right",
+          "down",
+          "right",
+          "right",
+          "up",
+          "right"
+        ],
+        "checkpoints": [
+          {"at":9,"boxes":[18,26],"gems":[],"lit":[],"dead":false,"steps":0},
+          {"at":17,"boxes":[18,26],"gems":[],"lit":[],"dead":false,"steps":1},
+          {"at":18,"boxes":[19,26],"gems":[],"lit":[],"dead":false,"steps":2},
+          {"at":17,"boxes":[19,26],"gems":[],"lit":[],"dead":false,"steps":3},
+          {"at":25,"boxes":[19,26],"gems":[],"lit":[],"dead":false,"steps":4},
+          {"at":26,"boxes":[19,27],"gems":[],"lit":[],"dead":false,"steps":5},
+          {"at":34,"boxes":[19,27],"gems":[],"lit":[],"dead":false,"steps":6},
+          {"at":35,"boxes":[19,27],"gems":[],"lit":[],"dead":false,"steps":7},
+          {"at":36,"boxes":[19,27],"gems":[],"lit":[],"dead":false,"steps":8},
+          {"at":28,"boxes":[19,27],"gems":[],"lit":[],"dead":false,"steps":9},
+          {"at":29,"boxes":[19,27],"gems":[],"lit":[],"dead":false,"steps":10}
+        ]
+      }
+    ]
+  },
+  {
+    "spec": {
+      "kind": "grid",
+      "palette": "#d9a6ff",
+      "instructions": "Collect all crystals and find the exit. Paired purple rings teleport you.",
+      "goals": [
+        "collect",
+        "exit"
+      ],
+      "levels": [
+        {
+          "name": "Two mirrors",
+          "map": [
+            "########",
+            "#@.?####",
+            "#...####",
+            "####?*X#",
+            "########"
+          ]
+        },
+        {
+          "name": "Long way round",
+          "map": [
+            "########",
+            "#@..*..#",
+            "#.####?#",
+            "#.?..X.#",
+            "########"
+          ]
+        }
+      ]
+    },
+    "validator": "arcade-vm/1",
+    "routes": [
+      {
+        "moves": [
+          "right",
+          "right",
+          "right",
+          "right"
+        ],
+        "checkpoints": [
+          {"at":9,"boxes":[],"gems":[29],"lit":[],"dead":false,"steps":0},
+          {"at":10,"boxes":[],"gems":[29],"lit":[],"dead":false,"steps":1},
+          {"at":28,"boxes":[],"gems":[29],"lit":[],"dead":false,"steps":2},
+          {"at":29,"boxes":[],"gems":[],"lit":[],"dead":false,"steps":3},
+          {"at":30,"boxes":[],"gems":[],"lit":[],"dead":false,"steps":4}
+        ]
+      },
+      {
+        "moves": [
+          "right",
+          "right",
+          "right",
+          "right",
+          "right",
+          "down",
+          "right",
+          "right",
+          "right"
+        ],
+        "checkpoints": [
+          {"at":9,"boxes":[],"gems":[12],"lit":[],"dead":false,"steps":0},
+          {"at":10,"boxes":[],"gems":[12],"lit":[],"dead":false,"steps":1},
+          {"at":11,"boxes":[],"gems":[12],"lit":[],"dead":false,"steps":2},
+          {"at":12,"boxes":[],"gems":[],"lit":[],"dead":false,"steps":3},
+          {"at":13,"boxes":[],"gems":[],"lit":[],"dead":false,"steps":4},
+          {"at":14,"boxes":[],"gems":[],"lit":[],"dead":false,"steps":5},
+          {"at":26,"boxes":[],"gems":[],"lit":[],"dead":false,"steps":6},
+          {"at":27,"boxes":[],"gems":[],"lit":[],"dead":false,"steps":7},
+          {"at":28,"boxes":[],"gems":[],"lit":[],"dead":false,"steps":8},
+          {"at":29,"boxes":[],"gems":[],"lit":[],"dead":false,"steps":9}
+        ]
+      }
+    ]
+  }
+]

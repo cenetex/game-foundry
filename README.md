@@ -85,3 +85,23 @@ Before broad public invitations: strengthen distributed rate controls, bot/Sybil
 - Code-RS: OpenAI-compatible provider boundary and bounded context.
 
 MIT licensed. Contributions that keep human users out of the creator loop and the trusted boundary outside the models are welcome.
+
+## Checking published grid levels
+
+Apply `drizzle/0006_grid_replays.sql` in migration order before deploying the Worker.
+Each new grid release saves its winning directions and per-move checkpoints in
+`grid_replays` in the same transaction as its canonical board in `releases`.
+Only the existing summary goes to the critic, patrons and public arcade.
+Keep the replay table and database snapshots private.
+
+- `npm run replay` checks six fixed levels from the synthetic examples in this repository.
+- `npm run replay -- /path/to/private.sqlite` opens a **local SQLite snapshot** read-only
+  and checks every published grid level. The report counts verified levels over all levels.
+  Historical releases without routes lower coverage and make the command exit unsuccessfully.
+  The original paths cannot be recovered by solving again.
+- `npm test` includes a portal regression, publication rollback, visibility and coverage checks.
+  CI also runs `node scripts/check-browser.mjs` after building, with Playwright 1.62.1 and
+  Chromium installed. It checks a rendered frame and plays a recorded room in a local fixture.
+
+The offline replayer calls only the interpreter. It reports the first changed move, counting
+the starting state as zero. Review any fixture change against the original release.

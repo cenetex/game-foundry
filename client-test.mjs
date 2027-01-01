@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
 import {D1} from './local/d1.mjs';
-import worker,{createGridVM} from './worker/index.js';
+import worker from './worker/index.js';
 
-const origin='https://foundry.test',vm=createGridVM();
+const origin='https://foundry.test';
 const settle=async()=>{for(let i=0;i<20;i++)await new Promise(r=>setTimeout(r,1))};
 
 async function open(hash='',change=x=>x,visitor=false){
@@ -28,10 +28,12 @@ async function open(hash='',change=x=>x,visitor=false){
  const signOut=()=>{me=null};
  const game=async id=>(await read()).games.find(g=>g.id===id);
  const go=async hash=>{dom.window.location.hash=hash;await settle()};
- return {$,go,asked,signOut,window:dom.window,read,vote,tick,game,close:()=>dom.window.close()};
+ // The harness reads the database directly. The page never receives a solution.
+ const routes=(id,version)=>JSON.parse(env.DB.db.prepare('SELECT routes FROM grid_replays WHERE game_id=? AND version=?').get(id,version).routes);
+ return {$,routes,go,asked,signOut,window:dom.window,read,vote,tick,game,close:()=>dom.window.close()};
 }
 const openProposal=g=>g.proposals.find(p=>p.status==='open');
-const solve=(page,board)=>{for(const d of vm.prove(board).moves)page.$('[data-dir="'+d+'"]').click()};
+const playRoute=(page,route)=>{for(const d of route.moves)page.$('[data-dir="'+d+'"]').click()};
 
 // Votes and a new release arriving between rooms must not restart the game.
 {
@@ -39,8 +41,8 @@ const solve=(page,board)=>{for(const d of vm.prove(board).moves)page.$('[data-di
  let grid=(await page.read()).games.find(g=>g.kind==='grid');
  while(!grid.releases.length){const p=openProposal(grid);await page.vote(p.id,Math.min(10,p.goal-p.funded),'patron-'+p.funded);grid=await page.game(grid.id)}
  await page.tick();await page.go('#/game/'+grid.id);
- const first=grid.releases[0],{boards}=vm.compile(first.spec);assert.ok(boards.length>1);
- page.$('#play').click();solve(page,boards[0]);
+ const routes=page.routes(grid.id,grid.releases[0].version);assert.ok(routes.length>1);
+ page.$('#play').click();playRoute(page,routes[0]);
  assert.match(page.$('#overlay').textContent,/Room solved/);
 
  const p=openProposal(grid);await page.vote(p.id,1);await page.tick();
