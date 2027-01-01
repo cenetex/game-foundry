@@ -16,3 +16,8 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run validate
+      - name: Play a recorded route in the bundled game
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-package-lock playwright@1.62.1
+          node "$RUNNER_TEMP/browser/node_modules/playwright/cli.js" install --with-deps chromium
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node scripts/check-browser.mjs

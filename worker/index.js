@@ -37,7 +37,24 @@ function createGridVM(){
  function step(b,s,dir){if(s.dead||won(b,s)||!Object.hasOwn(moves,dir))return s;let p=cell(b,s.at,dir);if(blocked(b,s,p))return s;const boxes=[...s.boxes],lit=[...s.lit];const box=boxes.indexOf(p);if(box>=0){const dest=cell(b,p,dir);if(blocked(b,s,dest)||boxes.includes(dest)||['!','?'].includes(b.floor[dest]))return s;boxes[box]=dest;boxes.sort((a,b)=>a-b);}if(b.portals.includes(p)){const dest=b.portals.find(x=>x!==p);if(boxes.includes(dest))return s;p=dest;}if(b.switches.includes(p)&&!lit.includes(p)){lit.push(p);lit.sort((a,b)=>a-b)}return {at:p,boxes,gems:s.gems.filter(n=>n!==p),lit,dead:b.floor[p]==='!',steps:s.steps+1};}
  const key=s=>[s.at,s.boxes.join(','),s.gems.join(','),s.lit.join(',')].join('|');
  function prove(board,max=4000){const initial=start(board);if(won(board,initial))fail('level already won');const todo=[{s:initial,path:[]}],seen=new Set([key(initial)]);let cursor=0;while(cursor<todo.length&&cursor<max){const {s,path}=todo[cursor++];if(path.length>=100)continue;for(const dir of Object.keys(moves)){const next=step(board,s,dir);if(next===s||next.dead)continue;const trail=[...path,dir];if(won(board,next)){if(trail.length<2)fail('level is trivial');return {moves:trail,explored:cursor};}const k=key(next);if(!seen.has(k)){if(todo.length>=max)continue;seen.add(k);todo.push({s:next,path:trail});}}}fail('no win within deterministic search bound');}
- function gate(spec){const {spec:canonical,boards}=compile(spec);const checks=boards.map(b=>{const proof=prove(b);let final=start(b);for(const d of proof.moves)final=step(b,final,d);if(!won(b,final))fail('replay mismatch');return {moves:proof.moves.length,explored:proof.explored};});return {spec:canonical,checks};}
+ function gate(spec){
+  const {spec:canonical,boards}=compile(spec);
+  const routes=[];
+  const checks=boards.map(b=>{
+   const proof=prove(b);
+   let state=start(b);
+   const checkpoints=[state];
+   for(const direction of proof.moves){
+    state=step(b,state,direction);
+    checkpoints.push(state);
+   }
+   if(!won(b,state))fail('replay mismatch');
+   // Only checks go to patrons or the critic. The route is a private test input.
+   routes.push({moves:proof.moves,checkpoints});
+   return {moves:proof.moves.length,explored:proof.explored};
+  });
+  return {spec:canonical,checks,routes};
+ }
  return {compile,start,step,won,gate,prove};
 }
 const GRID=createGridVM();
@@ -145,7 +162,13 @@ async function execute(db,env,pid){
   const title=scoped?.title??bounded(next.title,60),prompt=scoped?.prompt??bounded(next.prompt,500),discussion=[msg(author,note,source),msg(reviewer,bounded(crit.text,300),source),msg(proposer,nextText,nextSource)];
   const nextId=g.id+'-'+(p.target+1)+'-'+crypto.randomUUID().slice(0,8),goal=Math.min(12,p.goal+1),t=now();
   await mark('commit');
-  const writes=[query(db,'INSERT INTO releases (game_id,version,spec,note,created,source) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM proposals WHERE id=? AND status=\'running\')',g.id,p.target,JSON.stringify(valid),note,t,source,pid),query(db,'INSERT INTO release_checks SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM proposals WHERE id=? AND status=\'running\')',g.id,p.target,receipt.validator,JSON.stringify(receipt),pid),query(db,"UPDATE proposals SET status='published' WHERE id=? AND status='running'",pid),query(db,'INSERT INTO proposals (id,game_id,target,author,title,prompt,goal,status,created,discussion,source) SELECT ?,?,?,?,?,?,?,\'open\',?,?,? WHERE EXISTS(SELECT 1 FROM proposals WHERE id=? AND status=\'published\')',nextId,g.id,p.target+1,proposer,title,prompt,goal,t,JSON.stringify(discussion),nextSource,pid)];
+  const writes=[query(db,'INSERT INTO releases (game_id,version,spec,note,created,source) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM proposals WHERE id=? AND status=\'running\')',g.id,p.target,JSON.stringify(valid),note,t,source,pid),query(db,'INSERT INTO release_checks SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM proposals WHERE id=? AND status=\'running\')',g.id,p.target,receipt.validator,JSON.stringify(receipt),pid)];
+  if(g.kind==='grid'){
+   writes.push(query(db,`INSERT INTO grid_replays (game_id,version,validator,routes)
+    SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM proposals WHERE id=? AND status='running')`,
+    g.id,p.target,receipt.validator,JSON.stringify(gate.routes),pid));
+  }
+  writes.push(query(db,"UPDATE proposals SET status='published' WHERE id=? AND status='running'",pid),query(db,'INSERT INTO proposals (id,game_id,target,author,title,prompt,goal,status,created,discussion,source) SELECT ?,?,?,?,?,?,?,\'open\',?,?,? WHERE EXISTS(SELECT 1 FROM proposals WHERE id=? AND status=\'published\')',nextId,g.id,p.target+1,proposer,title,prompt,goal,t,JSON.stringify(discussion),nextSource,pid));
   if(scoped)writes.push(query(db,'INSERT OR IGNORE INTO proposal_plans SELECT ?,? WHERE EXISTS(SELECT 1 FROM proposals WHERE id=?)',nextId,JSON.stringify(scoped.plan),nextId));
   // A new concept is separately funded and constrained to the actual VM.
   const pitch=actual?scopedPitch(next?.newGame):next.newGame;
